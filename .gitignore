@@ -1,0 +1,19 @@
+# Eclipse
+.metadata/
+.classpath
+.project
+.settings/
+bin/
+target/
+
+# Java
+*.class
+*.jar
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Misc
+nul
