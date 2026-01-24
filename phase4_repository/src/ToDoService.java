@@ -1,3 +1,6 @@
+import java.util.List;
+import java.util.stream.Collectors;
+
 /**
  * Phase 4: リポジトリを使うService
  *
@@ -69,9 +72,15 @@ public class ToDoService {
     public java.util.List<ToDo> findCompleted() {
         return repository.findCompleted();
     }
-
+    
+    public java.util.List<ToDo> findByPriority(Priority priority){
+    	return repository.findByPriority(priority);
+    }
+    
     private ToDo findByIdOrThrow(int id) {
         return repository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("ToDo not found: " + id));
     }
+    
+
 }

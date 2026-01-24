@@ -54,4 +54,9 @@ public interface ToDoRepository {
      * 件数
      */
     int count();
+    
+    /**
+     * 優先度でフィルタリング
+     * */
+    List<ToDo> findByPriority(Priority priority);
 }

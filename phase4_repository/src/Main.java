@@ -8,8 +8,8 @@ public class Main {
         System.out.println("========================================\n");
 
         // リポジトリの実装を選択（今回はInMemory）
-        ToDoRepository repository = new InMemoryToDoRepository();
-
+        //ToDoRepository repository = new InMemoryToDoRepository();
+        ToDoRepository repository = new FileToDoRepository("src/text/todos.txt");
         // Serviceにリポジトリを注入
         ToDoService service = new ToDoService(repository);
 
@@ -38,12 +38,17 @@ public class Main {
         // 2. リポジトリから直接取得
         System.out.println("\n【2. リポジトリから直接取得】");
         System.out.println("件数: " + repository.count());
-        System.out.println("ID=1: " + repository.findById(1).orElse(null));
+        System.out.println("ID=" + todo1.getId() + ": " + repository.findById(todo1.getId()).orElse(null));
+
+        // 2-1. リポジトリから優先度の確認
+        System.out.println("\n【2-1. リポジトリの優先度一覧取得】");
+        System.out.println("LOW優先度: " + repository.findByPriority(Priority.LOW));
+
 
         // 3. 完了して保存
         System.out.println("\n【3. 完了して保存】");
-        service.complete(1);
-        System.out.println("todo1を完了: " + service.findById(1));
+        service.complete(todo1.getId());  // ハードコードではなく、作成したToDoのIDを使う
+        System.out.println("todo1を完了: " + service.findById(todo1.getId()));
 
         // 4. フィルタリング
         System.out.println("\n【4. 未完了タスク】");
@@ -58,7 +63,7 @@ public class Main {
 
         // 5. 削除
         System.out.println("\n【6. 完了済みタスクを削除】");
-        service.delete(1);
+        service.delete(todo1.getId());  // ハードコードではなく、作成したToDoのIDを使う
         System.out.println("削除後の件数: " + repository.count());
 
         // 6. 最終状態

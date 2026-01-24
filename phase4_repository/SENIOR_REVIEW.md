@@ -5,6 +5,198 @@
 
 ---
 
+## 処理の流れ（全体像）
+
+Phase 4 では、以下の流れでタスク操作が行われます。
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│  [ Entry Point ]  Main.java                                      │
+│       service.complete(1);                                       │
+└───────────────────────────────┬─────────────────────────────────┘
+                                ↓
+┌───────────────────────────────────────────────────────────────────┐
+│  [ ToDoService ]  アプリケーションサービス（調整役）                │
+│                                                                   │
+│   public void complete(int id) {                                  │
+│       ToDo todo = findByIdOrThrow(id);  // ① Repository で探す   │
+│       todo.complete();                   // ② Entity で判断・実行 │
+│       repository.save(todo);             // ③ Repository で保存   │
+│   }                                                               │
+└───────────────────────────────┬───────────────────────────────────┘
+                                │
+          ┌─────────────────────┼─────────────────────┐
+          ↓                     ↓                     ↓
+   ┌─────────────┐      ┌─────────────┐      ┌─────────────┐
+   │ ① Repository│      │② ToDo(Entity)│      │③ Repository │
+   │    探す      │      │  判断・振る舞い│      │    保存      │
+   │             │      │              │      │             │
+   │ findById(id)│      │ complete() { │      │ save(todo)  │
+   │     ↓       │      │  if(done)    │      │     ↓       │
+   │ Optional    │      │    throw...  │      │ storage.put │
+   │ <ToDo>      │      │  done = true │      │ (id, todo)  │
+   └─────────────┘      │ }            │      └─────────────┘
+                        └─────────────┘
+```
+
+### この流れを一言で
+
+> **「取得 → 判断・実行 → 保存」**
+
+これがDDDにおける基本的な処理パターンです。
+
+---
+
+### Q: なぜこの流れが良いの？
+
+**A:** **責務が明確に分離される**から。
+
+```
+【各レイヤーの責務】
+
+Entry Point（Main）:
+  - ユーザーの操作を受け取る
+  - Serviceを呼び出す
+
+Service（ToDoService）:
+  - ユースケースの調整役
+  - 「何を」「どの順番で」行うかを決める
+  - ビジネスロジックは持たない
+
+Repository（ToDoRepository）:
+  - データの取得・保存
+  - 「どこに」保存するかは隠蔽
+  - Service は InMemory か DB か知らない
+
+Entity（ToDo）:
+  - ビジネスルールを持つ
+  - 「完了できるか？」の判断は Entity が行う
+  - 自分の状態を変更する振る舞いを持つ
+```
+
+---
+
+### Q: Serviceがビジネスロジックを持たないとはどういうこと？
+
+**A:** Serviceは**調整役**に徹し、**判断はEntityに任せる**。
+
+```java
+// ❌ 悪い例: Serviceがビジネスロジックを持つ（貧血モデル）
+public void complete(int id) {
+    ToDo todo = findByIdOrThrow(id);
+    if (todo.isCompleted()) {                           // Serviceが判断
+        throw new IllegalStateException("既に完了");
+    }
+    todo.setCompleted(true);                            // ただの setter
+    repository.save(todo);
+}
+// → ルールがServiceに散らばる
+// → ToDoエンティティは「データの入れ物」でしかない
+
+
+// ✅ 良い例: Entityがビジネスロジックを持つ（リッチモデル）
+public void complete(int id) {
+    ToDo todo = findByIdOrThrow(id);
+    todo.complete();                                    // Entityに任せる
+    repository.save(todo);
+}
+
+// ToDoエンティティ内
+public void complete() {
+    if (this.completed) {                               // Entityが判断
+        throw new IllegalStateException("既に完了");
+    }
+    this.completed = true;
+}
+// → ルールがEntityに集約
+// → Serviceは「取得→依頼→保存」の調整だけ
+```
+
+**面接での回答例:**
+> 「Serviceは調整役に徹し、ビジネスロジックはエンティティに持たせています。
+> これにより、ルールの重複を防ぎ、エンティティを見ればルールがわかる設計になります。」
+
+---
+
+### Q: 「① 探す → ② 振る舞い → ③ 保存」はどのユースケースでも同じ？
+
+**A:** **ほぼ同じパターン**になる。これがDDDの基本形。
+
+```java
+// タスク完了
+public void complete(int id) {
+    ToDo todo = findByIdOrThrow(id);  // ① 探す
+    todo.complete();                   // ② 振る舞い
+    repository.save(todo);             // ③ 保存
+}
+
+// タスク再開
+public void reopen(int id) {
+    ToDo todo = findByIdOrThrow(id);  // ① 探す
+    todo.reopen();                     // ② 振る舞い
+    repository.save(todo);             // ③ 保存
+}
+
+// タイトル変更
+public void changeTitle(int id, TaskTitle newTitle) {
+    ToDo todo = findByIdOrThrow(id);  // ① 探す
+    todo.changeTitle(newTitle);        // ② 振る舞い
+    repository.save(todo);             // ③ 保存
+}
+
+// 優先度変更
+public void changePriority(int id, Priority newPriority) {
+    ToDo todo = findByIdOrThrow(id);  // ① 探す
+    todo.changePriority(newPriority);  // ② 振る舞い
+    repository.save(todo);             // ③ 保存
+}
+```
+
+**パターンの一般化:**
+
+```
+public void 〇〇(int id, ...) {
+    Entity entity = repository.findById(id).orElseThrow(...);  // ① 探す
+    entity.〇〇(...);                                           // ② 振る舞い
+    repository.save(entity);                                    // ③ 保存
+}
+```
+
+---
+
+### Q: なぜ save() が必要？InMemory なら要らなくない？
+
+**A:** **将来のDB実装を想定した設計**。
+
+```
+【InMemory の場合】
+
+  storage.get(id) で取得した ToDo は Map の中身への「参照」
+  → todo.complete() した時点で Map 内のオブジェクトも変わる
+  → save() は実質不要（でも害はない）
+
+【DB の場合】
+
+  findById() で取得したオブジェクトは DB から切り離されている
+  → todo.complete() しても DB には反映されない
+  → save() で UPDATE 文を発行する必要がある
+
+【結論】
+
+  今は InMemory だから save() は不要に見えるが、
+  将来 DB に差し替えた時に動作が変わらないよう、
+  明示的に save() を呼ぶ設計にしている。
+
+  → 「一貫性のある設計」を意識している証拠
+```
+
+**面接での回答例:**
+> 「InMemory実装では参照を直接操作しているためsave()は冗長ですが、
+> 将来DB実装に差し替えた際にもコードを変更しなくて済むよう、
+> 明示的にsave()を呼ぶ設計にしています。」
+
+---
+
 ## ToDoRepository.java（インターフェース）
 
 ### Q1: なぜインターフェースを作るの？直接クラスを使えばいいのでは？
@@ -411,39 +603,55 @@ public void delete(int id) {
 
 ### 設計系
 
-| 質問 | 回答のポイント |
-|------|----------------|
-| なぜインターフェースを使う？ | 依存性逆転の原則、差し替え可能性、テスタビリティ |
-| コンストラクタインジェクションのメリットは？ | 依存関係の明示、必須依存の強制、不変性（final） |
-| リポジトリパターンとは？ | データアクセスの抽象化、ドメインとインフラの分離 |
+- **Q: なぜインターフェースを使う？**
+  - 依存性逆転の原則、差し替え可能性、テスタビリティ
+
+- **Q: コンストラクタインジェクションのメリットは？**
+  - 依存関係の明示、必須依存の強制、不変性（final）
+
+- **Q: リポジトリパターンとは？**
+  - データアクセスの抽象化、ドメインとインフラの分離
 
 ### 実装系
 
-| 質問 | 回答のポイント |
-|------|----------------|
-| なぜOptionalを使う？ | null安全、チェック漏れ防止、存在しない可能性を型で表現 |
-| なぜHashMapを選んだ？ | アクセスパターン（ID検索が多い）、O(1)でアクセス |
-| 防御的コピーとは？ | 内部状態の保護、外部からの意図しない変更を防ぐ |
+- **Q: なぜOptionalを使う？**
+  - null安全、チェック漏れ防止、存在しない可能性を型で表現
+
+- **Q: なぜHashMapを選んだ？**
+  - アクセスパターン（ID検索が多い）、O(1)でアクセス
+
+- **Q: 防御的コピーとは？**
+  - 内部状態の保護、外部からの意図しない変更を防ぐ
 
 ### 発展系
 
-| 質問 | 回答のポイント |
-|------|----------------|
-| スレッドセーフにするには？ | AtomicInteger、ConcurrentHashMap、synchronized |
-| このコードの改善点は？ | スレッドセーフ対応、例外クラスの独自定義 |
+- **Q: スレッドセーフにするには？**
+  - AtomicInteger、ConcurrentHashMap、synchronized
+
+- **Q: このコードの改善点は？**
+  - スレッドセーフ対応、例外クラスの独自定義
 
 ---
 
 ## Phase 4 総合評価
 
-| 観点 | 評価 | コメント |
-|------|------|----------|
-| インターフェース設計 | ⭐⭐⭐⭐ | 適切に抽象化されている |
-| 依存性の注入 | ⭐⭐⭐⭐⭐ | コンストラクタインジェクション◎ |
-| テスタビリティ | ⭐⭐⭐⭐⭐ | InMemory実装でテスト容易 |
-| スレッドセーフ | ⭐⭐ | 本番では要改善 |
-| エラーハンドリング | ⭐⭐⭐⭐ | Optionalの活用◎ |
-| DRY原則 | ⭐⭐⭐⭐ | findByIdOrThrowの抽出◎ |
+- **インターフェース設計** ⭐⭐⭐⭐
+  - 適切に抽象化されている
+
+- **依存性の注入** ⭐⭐⭐⭐⭐
+  - コンストラクタインジェクション◎
+
+- **テスタビリティ** ⭐⭐⭐⭐⭐
+  - InMemory実装でテスト容易
+
+- **スレッドセーフ** ⭐⭐
+  - 本番では要改善
+
+- **エラーハンドリング** ⭐⭐⭐⭐
+  - Optionalの活用◎
+
+- **DRY原則** ⭐⭐⭐⭐
+  - findByIdOrThrowの抽出◎
 
 ---
 

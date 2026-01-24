@@ -60,4 +60,12 @@ public class InMemoryToDoRepository implements ToDoRepository {
     public int count() {
         return storage.size();
     }
+    
+    @Override
+    public List<ToDo> findByPriority(Priority priority){
+        return storage.values().stream()
+                .filter(t -> t.getPriority() == priority)
+                .collect(Collectors.toList());
+    }
+
 }
