@@ -655,6 +655,482 @@ public void delete(int id) {
 
 ---
 
+## FileToDoRepository.java（ファイル永続化実装）
+
+### Q11: try-with-resources を使っているのはなぜ？
+
+```java
+try (BufferedWriter writer = new BufferedWriter(
+        new OutputStreamWriter(new FileOutputStream(filePath), StandardCharsets.UTF_8))) {
+    // 処理
+}
+```
+
+**A:** **リソースの自動クローズ**を保証するため。
+
+```java
+// ❌ 古い書き方（Java 6以前）
+BufferedWriter writer = null;
+try {
+    writer = new BufferedWriter(new FileWriter(filePath));
+    writer.write(content);
+} catch (IOException e) {
+    // エラー処理
+} finally {
+    if (writer != null) {
+        try {
+            writer.close();  // クローズ忘れやすい
+        } catch (IOException e) {
+            // 握りつぶし...
+        }
+    }
+}
+// 問題: finallyでのクローズが冗長でエラーも起きやすい
+
+
+// ✅ try-with-resources（Java 7以降）
+try (BufferedWriter writer = new BufferedWriter(
+        new OutputStreamWriter(new FileOutputStream(filePath), StandardCharsets.UTF_8))) {
+    writer.write(content);
+} catch (IOException e) {
+    throw new RuntimeException("ファイル保存に失敗", e);
+}
+// tryブロックを抜けると自動的にclose()が呼ばれる
+// 例外が発生してもリソースは確実に解放される
+```
+
+**面接での回答例:**
+> 「try-with-resourcesを使用することで、リソースが確実にクローズされることを保証しています。
+> finallyブロックでの手動クローズに比べて、コードがシンプルになり、
+> クローズ忘れのバグも防げます。」
+
+---
+
+### Q12: なぜ `StandardCharsets.UTF_8` を明示している？
+
+```java
+new OutputStreamWriter(new FileOutputStream(filePath), StandardCharsets.UTF_8)
+```
+
+**A:** **文字化けを防ぐ**ため。
+
+```java
+// ❌ デフォルトエンコーディングに依存（危険）
+new FileWriter(filePath)
+// → システムのデフォルトエンコーディングを使用
+// → Windows: Shift_JIS、Mac/Linux: UTF-8 と異なる
+// → 別の環境で読むと文字化け
+
+// ✅ 明示的にUTF-8を指定（安全）
+new OutputStreamWriter(new FileOutputStream(filePath), StandardCharsets.UTF_8)
+// → どの環境でも必ずUTF-8
+// → 移植性が高い
+```
+
+**シニアの視点:**
+> ファイルのエンコーディングは**必ず明示的に指定**すること。
+> `FileReader` / `FileWriter` はシステムデフォルトに依存するため避ける。
+> `InputStreamReader` / `OutputStreamWriter` でエンコーディングを明示する。
+
+---
+
+### Q13: BOM（`\uFEFF`）を書き込んでいるのはなぜ？
+
+```java
+writer.write('\uFEFF');  // BOMを書き込み
+```
+
+**A:** **Excelなどのアプリケーションとの互換性**のため。
+
+```
+【BOM（Byte Order Mark）とは】
+
+UTF-8ファイルの先頭に置くマーカー（EF BB BF）
+→ このファイルはUTF-8だよ、と教える目印
+
+【なぜ必要？】
+
+ExcelはBOMがないと文字コードを自動判定する
+→ 日本語Windowsだと Shift_JIS と誤認識
+→ 日本語が文字化けする
+
+BOMを付けると:
+→ ExcelがUTF-8と正しく認識
+→ 文字化けしない
+
+
+【注意点】
+
+BOMはUTF-8では本来不要
+→ プログラムによってはBOMを不正なデータとみなす
+→ JSON、XML、HTMLではBOMは非推奨
+
+今回はテキストファイル（カンマ区切り）なので、互換性のためBOMを付けている
+（ただし、純粋なテキストファイルならBOMは不要な場合もある）
+```
+
+**面接での回答例:**
+> 「BOMを付けることでExcelがUTF-8として正しく認識します。
+> ただし、BOMはプログラムによっては問題になることがあるため、
+> 用途に応じて判断が必要です。」
+
+---
+
+### Q14: 毎回全件書き直しているが、パフォーマンスは大丈夫？
+
+```java
+private void saveToFile() {
+    // 全ToDoをループして全件書き直し
+    for (ToDo todo : storage.values()) {
+        String line = toLine(todo);
+        writer.write(line);
+        writer.newLine();
+    }
+}
+```
+
+**A:** **今の規模なら問題ないが、大規模になると課題**。
+
+```
+【現在の実装】
+save() が呼ばれるたびに全件書き直し
+→ 1000件のToDoがあれば、1件変更でも1000件書き直し
+→ O(n) の計算量
+
+【問題が起きるケース】
+- 件数が数万〜数十万になる
+- 頻繁に更新が発生する
+- ディスクI/Oがボトルネックになる
+
+
+【改善案1】差分更新
+- 変更があった行だけ更新
+- 実装が複雑になる（ファイル中の特定行を更新するのは難しい）
+
+【改善案2】追記型（Append-Only Log）
+- 変更は常にファイル末尾に追記
+- 読み込み時に最新状態を再構築
+- 定期的にコンパクション（整理）
+
+【改善案3】データベースに移行
+- SQLiteやRDBMSを使用
+- 差分更新は自動的に効率化される
+- 本番環境では通常こちら
+```
+
+**シニアの視点:**
+> 学習用コードとしては全件書き直しでOK。
+> ただし「大規模になったらどうするか」を聞かれることがある。
+> **「課題は認識しており、本番ではDB実装に差し替える想定」** と答えられればOK。
+
+---
+
+### Q15: ファイル操作中にエラーが起きたらどうなる？
+
+```java
+@Override
+public void save(ToDo todo) {
+    storage.put(todo.getId(), todo);  // ① メモリに保存
+    saveToFile();                      // ② ファイルに保存（ここで失敗したら？）
+}
+```
+
+**A:** **トランザクションが保証されていない**。
+
+```
+【問題のシナリオ】
+
+1. storage.put() でメモリに保存（成功）
+2. saveToFile() でファイルに書き込み
+3. 書き込み途中でディスク満杯エラー
+4. RuntimeException が throw される
+
+【結果】
+- メモリ上: 新しいデータがある
+- ファイル: 書き込み途中で壊れている可能性
+- → 不整合状態
+
+
+【改善案1】先にファイル、後でメモリ
+public void save(ToDo todo) {
+    // 一時ファイルに書き込み
+    saveToTempFile(todo);
+    // 成功したらリネーム（アトミック操作）
+    Files.move(tempFile, targetFile, ATOMIC_MOVE);
+    // 最後にメモリ更新
+    storage.put(todo.getId(), todo);
+}
+
+【改善案2】Write-Ahead Log（WAL）
+- 変更を先にログファイルに書く
+- ログが成功したらメモリを更新
+- 障害時はログから復旧
+
+【改善案3】データベースを使う
+- RDBMSならトランザクションが保証される
+- ACID特性（原子性、一貫性、分離性、永続性）
+```
+
+**面接での回答例:**
+> 「現在の実装ではトランザクションが保証されていません。
+> ファイル書き込み中にエラーが起きると、メモリとファイルの間で
+> 不整合が発生する可能性があります。本番環境ではデータベースを使用するか、
+> 一時ファイルへの書き込み＋アトミックリネームで対策します。」
+
+---
+
+### Q16: テキストパース時の `split(",")` は安全？
+
+```java
+private ToDo fromLine(String line) {
+    String[] parts = line.split(",");
+    // ...
+}
+```
+
+**A:** **タイトルにカンマが含まれると壊れる**。
+
+```
+【問題のケース】
+
+タイトル: "買い物, 牛乳と卵"
+→ ファイルに保存: "1,買い物, 牛乳と卵,HIGH,2026-01-20,false"
+→ split(",") すると:
+   ["1", "買い物", " 牛乳と卵", "HIGH", "2026-01-20", "false"]
+→ 6要素になり、パースが壊れる
+
+
+【対策1】エスケープ処理
+- カンマを含む値は "" で囲む
+- "1,\"買い物, 牛乳と卵\",HIGH,..."
+
+【対策2】別の区切り文字を使う
+- タブ区切り（TSV）
+- パイプ区切り（|）
+- あまり使われない文字を選ぶ
+
+【対策3】専用ライブラリを使う
+- Apache Commons CSV
+- OpenCSV
+- Jackson CSV
+
+【対策4】JSONやXMLを使う
+- 構造化データはそもそもカンマ区切りテキストに向いていない
+- JSONなら安全にシリアライズ/デシリアライズできる
+```
+
+**シニアの視点:**
+> カンマ区切りテキストは**シンプルに見えて罠が多い**フォーマット。
+> 本格的に使うなら専用ライブラリを使うか、JSONに切り替える。
+> 学習用なら「カンマを含まない前提」でOKだが、限界は認識しておく。
+
+---
+
+### Q17: 過去の期限日を `null` にしているが、これで良い？
+
+```java
+private DueDate parseDueDate(String value) {
+    // ...
+    if (date.isBefore(LocalDate.now())) {
+        System.out.println("情報: 過去の期限日は null として扱います: " + value);
+        return null;
+    }
+    // ...
+}
+```
+
+**A:** **データの損失が起きている**。議論の余地あり。
+
+```
+【現状の問題】
+
+保存時: 期限日 "2025-01-15" を保存
+読み込み時: 1月20日に読み込むと "過去なので null"
+→ 元のデータが失われる
+
+
+【なぜこうなっている？】
+
+DueDateクラスのコンストラクタが過去日付を拒否する
+→ new DueDate(pastDate) が例外を投げる
+→ 読み込めないので仕方なく null に
+
+
+【改善案1】DueDateに復元用ファクトリメソッドを追加
+public class DueDate {
+    // 通常の生成（バリデーションあり）
+    public DueDate(LocalDate date) {
+        if (date.isBefore(LocalDate.now())) {
+            throw new IllegalArgumentException("過去日付は不可");
+        }
+        this.value = date;
+    }
+
+    // 永続化からの復元（バリデーションなし）
+    public static DueDate fromStorage(LocalDate date) {
+        DueDate dueDate = new DueDate();
+        dueDate.value = date;  // バリデーションをスキップ
+        return dueDate;
+    }
+}
+
+
+【改善案2】期限切れを明示的な状態として扱う
+public class DueDate {
+    private LocalDate value;
+    private boolean overdue;  // 期限切れフラグ
+
+    public boolean isOverdue() {
+        return this.overdue || value.isBefore(LocalDate.now());
+    }
+}
+```
+
+**シニアの視点:**
+> 値オブジェクトの「生成時バリデーション」と「永続化からの復元」は
+> 要件が異なることがある。
+> 永続化されたデータは**すでに検証済み**なので、復元時は緩めても良い。
+> この設計判断はチームで議論すべきポイント。
+
+---
+
+## リポジトリパターンの設計比較
+
+### InMemoryToDoRepository vs FileToDoRepository
+
+```
+┌─────────────────────────────────────────────────────────────────────┐
+│                    InMemoryToDoRepository                            │
+├─────────────────────────────────────────────────────────────────────┤
+│ ✅ メリット                                                          │
+│   - 高速（ディスクI/Oなし）                                          │
+│   - シンプルな実装                                                   │
+│   - テストに最適                                                     │
+│                                                                     │
+│ ❌ デメリット                                                         │
+│   - アプリ終了でデータ消失                                           │
+│   - メモリ使用量に制限                                               │
+└─────────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────┐
+│                    FileToDoRepository                                │
+├─────────────────────────────────────────────────────────────────────┤
+│ ✅ メリット                                                          │
+│   - データが永続化される                                             │
+│   - ファイルを直接見られる（デバッグしやすい）                        │
+│   - 外部ツールで編集可能（Excel等）                                  │
+│                                                                     │
+│ ❌ デメリット                                                         │
+│   - ディスクI/Oがボトルネック                                        │
+│   - トランザクション保証なし                                         │
+│   - 同時アクセスに弱い                                               │
+│   - カンマ区切りの限界（エスケープ等）                               │
+└─────────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────┐
+│              DatabaseToDoRepository（将来の本番用）                   │
+├─────────────────────────────────────────────────────────────────────┤
+│ ✅ メリット                                                          │
+│   - トランザクション保証（ACID）                                      │
+│   - 同時アクセス対応                                                 │
+│   - インデックスによる高速検索                                        │
+│   - SQLによる柔軟なクエリ                                            │
+│                                                                     │
+│ ❌ デメリット                                                         │
+│   - セットアップが必要                                               │
+│   - 外部依存（DBサーバー）                                           │
+│   - ORマッピングの学習コスト                                         │
+└─────────────────────────────────────────────────────────────────────┘
+```
+
+---
+
+### Q18: 2つの実装があるが、どう切り替える？
+
+```java
+// Main.java での切り替え
+ToDoRepository repository = new InMemoryToDoRepository();  // テスト用
+// ToDoRepository repository = new FileToDoRepository("src/text/todos.txt");  // ファイル保存
+
+ToDoService service = new ToDoService(repository);
+```
+
+**A:** **依存性の注入（DI）** により、コンストラクタで差し替え可能。
+
+```
+【現状】Main.javaで手動切り替え
+→ コードを書き換えて再コンパイルが必要
+
+【改善案1】設定ファイルで切り替え
+config.properties:
+  repository.type=file
+  repository.file.path=src/text/todos.txt
+
+→ 再コンパイル不要で切り替え可能
+
+【改善案2】DIコンテナを使う（Spring等）
+@Configuration
+public class AppConfig {
+    @Bean
+    @Profile("test")
+    public ToDoRepository inMemoryRepository() {
+        return new InMemoryToDoRepository();
+    }
+
+    @Bean
+    @Profile("prod")
+    public ToDoRepository fileRepository() {
+        return new FileToDoRepository("src/text/todos.txt");
+    }
+}
+
+→ プロファイルで自動切り替え
+→ テスト時は自動的にInMemoryが使われる
+```
+
+**面接での回答例:**
+> 「現在は手動でコンストラクタに渡す実装を切り替えていますが、
+> 本番ではSpringなどのDIコンテナを使用し、
+> プロファイルや設定ファイルで自動的に切り替える設計にします。」
+
+---
+
+## ファイル操作のベストプラクティスまとめ
+
+| 項目 | 推奨 | 理由 |
+|------|------|------|
+| リソース管理 | try-with-resources | 自動クローズ保証 |
+| 文字エンコーディング | UTF-8を明示 | 環境依存を排除 |
+| ファイル存在チェック | Files.exists() | NullPointerException防止 |
+| 一時ファイル | Files.createTempFile() | 原子的置換が可能 |
+| 原子的書き込み | Files.move(ATOMIC_MOVE) | 中途半端な状態を防ぐ |
+| 大量データ | BufferedReader/Writer | メモリ効率 |
+| 構造化データ | JSON/専用ライブラリ | エスケープ処理の罠を回避 |
+
+---
+
+## Phase 4 追加評価（ファイル操作）
+
+- **try-with-resources** ⭐⭐⭐⭐⭐
+  - 正しく使用されている
+
+- **文字エンコーディング** ⭐⭐⭐⭐⭐
+  - UTF-8を明示的に指定
+
+- **エラーハンドリング** ⭐⭐⭐
+  - 基本的なエラー処理はあるが、トランザクション保証なし
+
+- **テキストパース** ⭐⭐⭐
+  - 基本動作OK、カンマを含むデータは非対応
+
+- **パフォーマンス** ⭐⭐⭐
+  - 小規模ならOK、大規模には要改善
+
+- **復元時のバリデーション** ⭐⭐
+  - 過去日付が消える問題あり
+
+---
+
 ## 次のステップ
 
 Phase 4 のコードを読んで、演習問題を解いてみてください。

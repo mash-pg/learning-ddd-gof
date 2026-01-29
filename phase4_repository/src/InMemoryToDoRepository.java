@@ -1,4 +1,5 @@
 import java.util.*;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
 /**
@@ -15,12 +16,21 @@ import java.util.stream.Collectors;
  */
 public class InMemoryToDoRepository implements ToDoRepository {
     private Map<Integer, ToDo> storage = new HashMap<>();
-    private int currentId = 0;
-
-    @Override
+    //スレッドセーフ対応未定
+    //private int currentId = 0;
+    //スレッドセーフ対応済
+    private AtomicInteger currentId = new AtomicInteger(0);
+    
+    //スレッド対応
+    @Override 
     public int nextId() {
-        return ++currentId;
+    	return currentId.incrementAndGet();
     }
+    //スレッドセーフではないです。
+    //@Override
+    //public int nextId() {
+    //    return ++currentId;
+    //}
 
     @Override
     public void save(ToDo todo) {

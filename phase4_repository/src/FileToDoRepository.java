@@ -11,11 +11,11 @@ import java.util.stream.Collectors;
  * 【このクラスの役割】
  * ============================================================
  *
- * ToDoをテキストファイル（CSV形式）に保存・読み込みする。
+ * ToDoをテキストファイル（カンマ区切り形式）に保存・読み込みする。
  *
- * ファイル形式:
+ * ファイル形式（todos.txt）:
  *   ID,タイトル,優先度,期限日,完了フラグ
- *   1,買い物,HIGH,2025-01-20,false
+ *   1,買い物,HIGH,2026-01-20,false
  *   2,Java勉強,MEDIUM,null,true
  *
  * ============================================================
@@ -28,7 +28,7 @@ import java.util.stream.Collectors;
  *   - 高速
  *
  * FileToDoRepository:
- *   - ファイルに保存
+ *   - テキストファイルに保存
  *   - アプリ終了してもデータ残る
  *   - ファイルI/Oがあるので少し遅い
  *
@@ -37,10 +37,10 @@ import java.util.stream.Collectors;
  * ============================================================
  *
  * 1. オブジェクト → 文字列（シリアライズ）
- *    ToDo オブジェクトを "1,買い物,HIGH,2025-01-20,false" に変換
+ *    ToDo オブジェクトを "1,買い物,HIGH,2026-01-20,false" に変換
  *
  * 2. 文字列 → オブジェクト（デシリアライズ）
- *    "1,買い物,HIGH,2025-01-20,false" を ToDo オブジェクトに変換
+ *    "1,買い物,HIGH,2026-01-20,false" を ToDo オブジェクトに変換
  *
  * 3. 値オブジェクトの扱い
  *    TaskTitle, DueDate, Priority を文字列に変換・復元
@@ -73,7 +73,7 @@ public class FileToDoRepository implements ToDoRepository {
     /**
      * コンストラクタ
      *
-     * @param filePath 保存先ファイルのパス（例: "todos.csv"）
+     * @param filePath 保存先ファイルのパス（例: "todos.txt"）
      */
     public FileToDoRepository(String filePath) {
         this.filePath = filePath;
@@ -153,7 +153,7 @@ public class FileToDoRepository implements ToDoRepository {
      *
      * 【処理の流れ】
      * 1. storage の全ToDo を取得
-     * 2. 各ToDo を CSV形式の文字列に変換
+     * 2. 各ToDo をカンマ区切りの文字列に変換
      * 3. ファイルに書き込み
      */
     private void saveToFile() {
@@ -168,8 +168,8 @@ public class FileToDoRepository implements ToDoRepository {
 
             // 全ToDoをループ
             for (ToDo todo : storage.values()) {
-                // ToDo → CSV文字列に変換
-                String line = toCSV(todo);
+                // ToDo → カンマ区切り文字列に変換
+                String line = toLine(todo);
 
                 // ファイルに1行書き込み
                 writer.write(line);
@@ -183,14 +183,14 @@ public class FileToDoRepository implements ToDoRepository {
     }
 
     /**
-     * ToDo を CSV形式の文字列に変換（シリアライズ）
+     * ToDo をカンマ区切りの文字列に変換（シリアライズ）
      *
      * 【変換ルール】
      * - 各フィールドをカンマ区切り
      * - 値オブジェクトは内部の値を取り出す
      * - null は "null" という文字列に
      *
-     * 例: "1,買い物,HIGH,2025-01-20,false"
+     * 例: "1,買い物,HIGH,2026-01-20,false"
      *
      * 【図解】
      *
@@ -199,13 +199,13 @@ public class FileToDoRepository implements ToDoRepository {
      *   │ id: 1                       │
      *   │ title: TaskTitle("買い物")   │ → "買い物"
      *   │ priority: Priority.HIGH     │ → "HIGH"
-     *   │ dueDate: DueDate(1/20)      │ → "2025-01-20"
+     *   │ dueDate: DueDate(1/20)      │ → "2026-01-20"
      *   │ completed: false            │ → "false"
      *   └─────────────────────────────┘
-     *              ↓ toCSV()
-     *   "1,買い物,HIGH,2025-01-20,false"
+     *              ↓ toLine()
+     *   "1,買い物,HIGH,2026-01-20,false"
      */
-    private String toCSV(ToDo todo) {
+    private String toLine(ToDo todo) {
         // 各フィールドを文字列に変換
         String id = String.valueOf(todo.getId());
         String title = todo.getTitle().getValue();  // TaskTitle → String
@@ -228,7 +228,7 @@ public class FileToDoRepository implements ToDoRepository {
      *
      * 【処理の流れ】
      * 1. ファイルを1行ずつ読み込み
-     * 2. 各行を CSV形式からToDoに変換
+     * 2. 各行をカンマ区切り形式からToDoに変換
      * 3. storage に追加
      * 4. 最大IDを記録（次のID生成用）
      */
@@ -252,8 +252,8 @@ public class FileToDoRepository implements ToDoRepository {
                     continue;
                 }
 
-                // CSV文字列 → ToDo に変換
-                ToDo todo = fromCSV(line);
+                // カンマ区切り文字列 → ToDo に変換
+                ToDo todo = fromLine(line);
 
                 if (todo != null) {
                     // storage に追加
@@ -272,13 +272,13 @@ public class FileToDoRepository implements ToDoRepository {
     }
 
     /**
-     * CSV形式の文字列から ToDo を復元（デシリアライズ）
+     * カンマ区切りの文字列から ToDo を復元（デシリアライズ）
      *
      * 【図解】
      *
-     *   "1,買い物,HIGH,2025-01-20,false"
+     *   "1,買い物,HIGH,2026-01-20,false"
      *              ↓ split(",")
-     *   ["1", "買い物", "HIGH", "2025-01-20", "false"]
+     *   ["1", "買い物", "HIGH", "2026-01-20", "false"]
      *              ↓ 各要素を変換
      *   ┌─────────────────────────────┐
      *   │ id: 1                       │ ← Integer.parseInt("1")
@@ -288,7 +288,7 @@ public class FileToDoRepository implements ToDoRepository {
      *   │ completed: false            │ ← Boolean.parseBoolean("false")
      *   └─────────────────────────────┘
      */
-    private ToDo fromCSV(String line) {
+    private ToDo fromLine(String line) {
         try {
             // カンマで分割
             String[] parts = line.split(",");

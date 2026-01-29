@@ -4,6 +4,7 @@ public class ToDo {
     private DueDate dueDate;
     private Priority priority;
     private boolean completed;
+    private boolean deleted = false;
 
     public ToDo(int id, TaskTitle title, DueDate dueDate, Priority priority) {
         if (title == null) {
@@ -17,8 +18,8 @@ public class ToDo {
         this.dueDate = dueDate;
         this.priority = priority;
         this.completed = false;
+        this.deleted = false;
     }
-
     public void complete() {
         if (this.completed) {
             throw new IllegalStateException("既に完了しています");
@@ -53,6 +54,13 @@ public class ToDo {
         this.priority = newPriority;
     }
 
+    //代替案
+    public void markAsDeleted() {
+    	if(!this.canDelete()) {
+    		throw new IllegalArgumentException("未完了のタスクは削除できません");
+    	}
+    }
+    
     public boolean canDelete() {
         return this.completed;
     }

@@ -1,12 +1,10 @@
-2,買い物,MEDIUM,2026-01-26,false
-3,映画を見る,LOW,null,false
-5,買い物,MEDIUM,2026-01-26,false
-6,映画を見る,LOW,null,false
-8,買い物,MEDIUM,2026-01-26,false
+﻿17,買い物,MEDIUM,2026-01-26,false
+18,映画を見る,LOW,null,false
+19,Java勉強,HIGH,2026-01-28,true
+20,買い物,MEDIUM,2026-01-26,false
+21,映画を見る,LOW,null,false
 9,映画を見る,LOW,null,false
 11,買い物,MEDIUM,2026-01-26,false
 12,映画を見る,LOW,null,false
 14,買い物,MEDIUM,2026-01-26,false
 15,映画を見る,LOW,null,false
-17,買い物,MEDIUM,2026-01-26,false
-18,映画を見る,LOW,null,false

@@ -14,6 +14,7 @@ public class ToDoService {
     private final ToDoRepository repository;
 
     // コンストラクタでリポジトリを受け取る（依存性の注入）
+    //コンストラクタインジェクション
     public ToDoService(ToDoRepository repository) {
         this.repository = repository;
     }
@@ -48,14 +49,19 @@ public class ToDoService {
         todo.changePriority(newPriority);
         repository.save(todo);
     }
-
     public void delete(int id) {
-        ToDo todo = findByIdOrThrow(id);
-        if (!todo.canDelete()) {
-            throw new IllegalStateException("未完了のタスクは削除できません");
-        }
-        repository.delete(id);
+    	ToDo todo = findByIdOrThrow(id);
+    	todo.markAsDeleted();
+    	repository.save(todo);
     }
+      //ToDoに責務を渡す
+//    public void delete(int id) {
+//        ToDo todo = findByIdOrThrow(id);
+//        if (!todo.canDelete()) {
+//            throw new IllegalStateException("未完了のタスクは削除できません");
+//        }
+//        repository.delete(id);
+//    }
 
     public ToDo findById(int id) {
         return findByIdOrThrow(id);

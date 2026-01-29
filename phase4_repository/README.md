@@ -262,18 +262,18 @@ List<ToDo> findByPriority(Priority priority);
   │ id: 1                       │
   │ title: TaskTitle("買い物")   │
   │ priority: Priority.HIGH     │
-  │ dueDate: DueDate(2025-01-20)│
+  │ dueDate: DueDate(2026-01-20)│
   │ completed: false            │
   └─────────────────────────────┘
-              ↓ toテキスト()
-  "1,買い物,HIGH,2025-01-20,false"
+              ↓ toLine()
+  "1,買い物,HIGH,2026-01-20,false"
 
 
 【デシリアライズ（読込）】文字列 → オブジェクト
 
-  "1,買い物,HIGH,2025-01-20,false"
+  "1,買い物,HIGH,2026-01-20,false"
               ↓ split(",")
-  ["1", "買い物", "HIGH", "2025-01-20", "false"]
+  ["1", "買い物", "HIGH", "2026-01-20", "false"]
               ↓ 各要素を変換
   ToDo オブジェクト
 ```
@@ -289,7 +289,7 @@ String priority = todo.getPriority().name();  // "HIGH"
 
 // DueDate → String（nullチェック必要）
 String dueDate = (todo.getDueDate() != null)
-    ? todo.getDueDate().getValue().toString()  // "2025-01-20"
+    ? todo.getDueDate().getValue().toString()  // "2026-01-20"
     : "null";
 
 // String → TaskTitle
@@ -299,7 +299,7 @@ TaskTitle title = new TaskTitle(parts[1]);
 Priority priority = Priority.valueOf(parts[2]);  // "HIGH" → Priority.HIGH
 
 // String → DueDate
-LocalDate date = LocalDate.parse(parts[3]);  // "2025-01-20" → LocalDate
+LocalDate date = LocalDate.parse(parts[3]);  // "2026-01-20" → LocalDate
 DueDate dueDate = new DueDate(date);
 ```
 
@@ -333,8 +333,9 @@ phase4_repository/
 │   ├── InMemoryToDoRepository.java
 │   ├── FileToDoRepository.java      ← 問題2の解答
 │   ├── ToDoService.java
-│   └── Main.java
-├── todos.txt                        ← 保存されるファイル
+│   ├── Main.java
+│   └── text/
+│       └── todos.txt                ← 保存されるファイル
 └── README.md
 ```
 

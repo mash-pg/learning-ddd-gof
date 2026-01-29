@@ -1,8 +1,14 @@
 import java.time.LocalDate;
 import java.util.Objects;
 
+/*
+ * 値オブジェクトの「生成時バリデーション」と「永続化からの復元」は用件が異なる
+ * ことがある。永続化されたデータはすでに検証済みなので、復元時は緩めても良い。
+ * この設計判断はチームで議論すべきポイント
+ * */
 public final class DueDate {
     private final LocalDate value;
+    private boolean overdue; //期限切れフラグ
 
     public DueDate(LocalDate value) {
         if (value == null) {
@@ -22,7 +28,7 @@ public final class DueDate {
     }
 
     public boolean isOverdue() {
-        return value.isBefore(LocalDate.now());
+        return this.overdue || value.isBefore(LocalDate.now());
     }
 
     public boolean isDueToday() {

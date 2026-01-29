@@ -8,8 +8,9 @@ public class Main {
         System.out.println("========================================\n");
 
         // リポジトリの実装を選択（今回はInMemory）
-        //ToDoRepository repository = new InMemoryToDoRepository();
-        ToDoRepository repository = new FileToDoRepository("src/text/todos.txt");
+        //ToDoRepository repository = new InMemoryToDoRepository(); //テスト用
+        ToDoRepository repository = new FileToDoRepository("src/text/todos.txt"); //ファイル保存
+        
         // Serviceにリポジトリを注入
         ToDoService service = new ToDoService(repository);
 
